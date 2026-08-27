@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#4a9c4a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="MTS Collector">
+<title>MTS Data Collector</title>
+<script>
+  var manifestData = {
+    name: "MTS Data Collector", short_name: "MTS",
+    start_url: "./mts-data-collector.html", display: "standalone",
+    orientation: "portrait", background_color: "#f0f0f0", theme_color: "#4a9c4a"
+  };
+  var blob = new Blob([JSON.stringify(manifestData)], {type:'application/json'});
+  var link = document.createElement('link');
+  link.rel = 'manifest';
+  link.href = URL.createObjectURL(blob);
+  document.head.appendChild(link);
+</script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  :root { --btn-color: #2196F3; --btn-border: #0d47a1; --btn-selected: #0d47a1; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #f0f0f0; display: flex; flex-direction: column;
+    height: 100vh; overflow: hidden; }
+  .status-bar { background: #fff; border-bottom: none;
+    padding: 8px 10px; flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; }
+  .header-row { display: flex; align-items: center; gap: 6px; }
+  .header-right { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+  .student-badge { font-weight:800; font-size:13px; padding:4px 12px; border-radius:12px;
+    color:#fff; cursor:pointer; user-select:none; transition:background 0.3s; margin-right:6px; }
+  .student-badge.student-a { background:#2196F3; }
+  .student-badge.student-b { background:#FF9800; }
+  .student-badge.locked { opacity:0.55; }
+  .obs-count { background: #4a9c4a; color: #fff; font-size: 13px; font-weight: 700;
+    padding: 6px 12px; border-radius: 20px; white-space: nowrap; }
+  .timer-display { font-size: 15px; font-weight: 700; color: #333; padding: 6px 10px;
+    border: 2px solid #ccc; border-radius: 8px; background: #fff; }
+  .timer-display.running { border-color: #4a9c4a; color: #4a9c4a; }
+  .timer-display.urgent { border-color: #e74c3c; color: #e74c3c; animation: pulse 0.5s infinite alternate; }
+  @keyframes pulse { from { opacity:1; } to { opacity:0.5; } }
+  .btn { font-size: 13px; font-weight: 700; padding: 8px 14px; border-radius: 10px;
+    border: 2px solid #2a6a2a; background: #fff; color: #2a6a2a; cursor: pointer; }
+  .btn.running { background: #4a9c4a; color: #fff; }
+  .btn-end { border-color: #888; color: #666; }
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  .skin-modal-tokens { text-align: center; font-size: 13px; color: #7c3aed; font-weight: 700;
+    margin: -4px 0 10px 0; }
+  .skin-card.locked { opacity: 0.75; }
+  .skin-lock-badge { font-size: 11px; margin-top: 3px; color: #888; font-weight: 600; }
+  .skin-card.locked .skin-lock-badge { color: #e67e22; }
+
+  
+  
+  .interval-bar-fill.urgent { background: #e74c3c; }
+  .dots-row { display: flex; justify-content: center; align-items: center; gap: 7px;
+    padding: 8px 0; background: #fff; border-bottom: 1px solid #e8e8e8; flex-shrink: 0; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #ddd; cursor: pointer; transition: all 0.2s; }
+  .dot.active { background: #4a9c4a; width: 28px; border-radius: 5px; }
+  .dot.filled { background: #a8d5a8; }
+  .main-area { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 0 20px; }
+  .category-header { padding: 0 14px; height: 48px; font-size: 18px; font-weight: 700;
+    background: #fff; border: 2px solid #ddd; border-radius: 12px;
+    margin: 10px 10px 0; overflow: hidden; white-space: nowrap; color: #444;
+    display: flex; align-items: center; }
+  .marquee-track { display: inline-flex; align-items: center; width: max-content; animation: marquee 18s linear infinite; }
+  .marquee-inner { display: inline-flex; align-items: center; padding-right: 44px; white-space: nowrap; }
+  @keyframes marquee { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+  .choices-wrap { padding: 12px 10px; }
+  .choices-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .choice-btn { background: var(--btn-color); border: 2.5px solid var(--btn-border); border-radius: 14px;
+    padding: 22px 8px; text-align: center; cursor: pointer; transition: transform 0.1s, opacity 0.1s;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80px; }
+  .choice-btn:active { transform: scale(0.93); filter: brightness(0.85); }
+  .choice-btn.selected { background: var(--btn-selected); border-color: var(--btn-selected); }
+  .choice-btn.selected .choice-code { color: #fff; }
+  .choice-btn.wide { grid-column: span 2; }
+  .choice-btn.pressing { opacity: 0.6; transform: scale(0.96); }
+  .choice-code { font-size: 22px; font-weight: 800; color: #fff; letter-spacing: 0.5px; }
+  .multi-hint { text-align: center; font-size: 12px; color: #888; padding: 4px 0; }
+  .bottom-bar { padding: 10px 16px; }
+  .btn-next { width: 100%; padding: 16px; border-radius: 14px; border: none;
+    background: #4a9c4a; color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
+  .btn-next.record { background: #2e7d32; }
+  .data-screen { padding: 12px; }
+  .data-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .data-title { font-size: 18px; font-weight: 700; }
+  .btn-export { background: #4a9c4a; color: #fff; border: none; padding: 8px 16px;
+    border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .obs-card { background: #fff; border-radius: 12px; padding: 12px; margin-bottom: 10px;
+    box-shadow: 0 1px 4px #0000001a; }
+  .obs-card-top { display: flex; justify-content: space-between; font-size: 12px;
+    font-weight: 600; color: #888; margin-bottom: 6px; }
+  .obs-row { display: flex; gap: 8px; font-size: 13px; margin: 3px 0; }
+  .obs-row-cat { font-weight: 600; color: #666; min-width: 80px; }
+  .obs-row-val { color: #333; }
+  .obs-note-text { font-size: 12px; color: #888; margin-top: 6px; }
+  .btn-new { width: 100%; padding: 14px; border-radius: 14px; border: 2px solid #4a9c4a;
+    background: #fff; color: #4a9c4a; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 10px; }
+  .empty-state { text-align: center; color: #aaa; padding: 40px 20px; font-size: 15px; line-height: 1.6; }
+  .skin-modal-backdrop { display:flex; position:fixed; inset:0; background:#00000000;
+    z-index:1200; align-items:flex-end; justify-content:center;
+    pointer-events:none; transition:background 0.25s; }
+  .skin-modal-backdrop.show { background:#00000073; pointer-events:all; }
+  .skin-modal-box { background:#fff; border-radius:24px 24px 0 0; padding:24px 16px 40px;
+    width:100%; box-shadow:0 -4px 24px #00000030;
+    transform:translateY(100%); transition:transform 0.3s cubic-bezier(0.32,0.72,0,1); }
+  .skin-modal-backdrop.show .skin-modal-box { transform:translateY(0); }
+  .skin-modal-title { font-size:17px; font-weight:800; color:#333; margin-bottom:16px; text-align:center; }
+  
+  
+  .skin-card.active { border-color:#4a9c4a; background:#f0fff0; }
+  .skin-card:active { transform:scale(0.96); }
+  .skin-card-emoji { font-size:28px; display:block; margin-bottom:6px; }
+  .skin-card-name { font-size:14px; font-weight:700; color:#333; }
+  .skin-card-sub { font-size:11px; color:#999; margin-top:2px; }
+  
+.toast { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: #333; color: #fff; padding: 10px 20px; border-radius: 20px; font-size: 14px;
+    font-weight: 600; opacity: 0; transition: all 0.3s; pointer-events: none; z-index: 999; white-space: nowrap; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .modal-backdrop { display: none; position: fixed; inset: 0; background: #00000050;
+    z-index: 800; align-items: flex-end; justify-content: center; }
+  .modal-backdrop.show { display: flex; }
+  .modal-box { background: #fff; border-radius: 24px 24px 0 0; padding: 20px 20px 36px;
+    width: 100%; box-shadow: 0 -4px 24px #00000030;
+    transform: translateY(100%); transition: transform 0.28s cubic-bezier(0.32,0.72,0,1); }
+  .modal-backdrop.show .modal-box { transform: translateY(0); }
+  .modal-code { font-size: 22px; font-weight: 800; color: #4a9c4a; margin-bottom: 4px; }
+  .modal-name { font-size: 15px; font-weight: 700; color: #333; margin-bottom: 10px; }
+  .modal-def { font-size: 14px; color: #555; line-height: 1.5; }
+  .modal-example { font-size: 13px; color: #888; margin-top: 8px; font-style: italic; }
+  .end-modal-backdrop { display: none; position: fixed; inset: 0; background: #00000073;
+    z-index: 900; align-items: center; justify-content: center; }
+  .end-modal-backdrop.show { display: flex; }
+  .end-modal-box { background: #fff; border-radius: 18px; padding: 24px 20px;
+    max-width: 300px; width: 88%; box-shadow: 0 8px 32px #00000040; text-align: center; }
+  .end-modal-title { font-size: 18px; font-weight: 800; color: #333; margin-bottom: 6px; }
+  .end-modal-msg { font-size: 14px; color: #666; margin-bottom: 14px; line-height: 1.5; }
+  .end-btn-export { width: 100%; padding: 14px; border-radius: 12px; border: 2px solid #4a9c4a;
+    background: #4a9c4a; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;
+    margin-bottom: 12px; display: block; }
+  .end-btn-export.downloaded { background: #fff; color: #4a9c4a; }
+  .end-modal-btns { display: flex; gap: 10px; }
+  .end-btn-cancel { flex: 1; padding: 12px; border-radius: 12px; border: 2px solid #ccc;
+    background: #fff; color: #666; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .end-btn-confirm { flex: 1; padding: 12px; border-radius: 12px; border: none;
+    background: #e74c3c; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+  
+  .levelup-overlay.show { display: flex; }
+  
+  
+  
+  
+  
+  
+  
+    80%  { height: 100vh; opacity: 1; }
+    100% { height: 100vh; opacity: 0; }
+  }
+  
+    30%  { opacity: 1; transform: scale(1.4); }
+    100% { opacity: 0; transform: scale(2); }
+  }
+  
+    50% { opacity: 1; }
+    100% { transform: translateY(110vh) translateX(var(--drift, 0px)) rotate(540deg); opacity: 0; }
+  }
+  
+  @keyframes floatUp {
+    0% { transform: translateY(0); opacity: 1; }
+    100% { transform: translateY(-60px); opacity: 0; }
+  }
+  .slide-in { animation: slideIn 0.18s ease-out; }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+  .interval-select { font-size: 12px; font-weight: 600; padding: 5px 7px; border-radius: 8px;
+    border: 2px solid #ccc; background: #fff; color: #555; cursor: pointer; }
+  .custom-select-wrap { position: relative; flex-shrink: 0; }
+  .custom-select-btn { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600;
+    padding: 5px 8px; border-radius: 8px; border: 2px solid #ccc; background: #fff; color: #555;
+    cursor: pointer; white-space: nowrap; }
+  .csb-dot { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid #0000003a; flex-shrink: 0; }
+  .csb-arrow { font-size: 10px; color: #999; }
+  .custom-select-menu { display: none; position: absolute; top: calc(100% + 4px); left: 0;
+    background: #fff; border: 1.5px solid #ddd; border-radius: 10px;
+    box-shadow: 0 4px 16px #00000026; z-index: 500; min-width: 130px; overflow: hidden; }
+  .custom-select-menu.open { display: block; }
+  .cso { display: flex; align-items: center; gap: 8px; padding: 9px 12px;
+    font-size: 13px; font-weight: 500; color: #333; cursor: pointer; }
+  .cso:active { background: #f5f5f5; }
+  .cso-dot { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #0000003a; flex-shrink: 0; }
+
+</style>
+</head>
+<body>
+<div id="__err" style="display:none;position:fixed;top:0;left:0;right:0;background:red;color:white;font-size:12px;padding:8px;z-index:99999;word-break:break-all;white-space:pre-wrap;"></div>
+<script>
+window.onerror=function(msg,src,line,col,err){
+  var d=document.getElementById('__err');
+  d.style.display='block';
+  d.textContent='LINE '+line+' COL '+col+'\n'+(err?err.stack||err.message:msg);
+  return false;
+};
+</script>
+<div class="status-bar">
+  <div class="header-row">
+    <div class="student-badge" id="studentBadge" onclick="manualSwapStudent()">Student A</div>
+    <div class="obs-count" id="obsCount">OBS: 0</div>
+
+  </div>
+  <div class="header-row" id="sessionHeaderRow" style="display:none;">
+    <div class="timer-display" id="timerDisplay">00:00</div>
+    <button class="btn btn-end" onclick="showEndModal()">End Session</button>
+  </div>
+  </div>
+</div>
+</div>
+</div>
+</div>
+<div class="dots-row" id="screenDots" style="display:none;"></div>
+<div class="main-area" id="mainArea"></div>
+<div class="toast" id="toast"></div>
+<div class="modal-backdrop" id="modalBackdrop" onclick="closeModal(event)">
+  <div class="modal-box">
+    <div class="modal-code" id="modalCode"></div>
+    <div class="modal-name" id="modalName"></div>
+    <div class="modal-def" id="modalDef"></div>
+    <div class="modal-example" id="modalExample" style="display:none"></div>
+  </div>
+</div>
+<div class="end-modal-backdrop" id="endModalBackdrop">
+  <div class="end-modal-box">
+    <div class="end-modal-title">End Session?</div>
+    <div class="end-modal-msg" id="endModalMsg">Save your data before ending.</div>
+    <button class="end-btn-export" id="endBtnExport" onclick="exportCSV()">&#8595; Save CSV</button>
+    <div class="end-modal-btns">
+      <button class="end-btn-cancel" onclick="hideEndModal()">Cancel</button>
+      <button class="end-btn-confirm" onclick="confirmEndSession()">End &amp; Clear</button>
+    </div>
+  </div>
+</div>
+
+
+
+<script>
+var DEFINITIONS = {
+  "EAM": { name:"Engaged with Academic Materials", def:"Student is actively using non-electronic academic materials like books, worksheets, or manipulatives.", example:"Writing in workbook, reading textbook" },
+  "EE":  { name:"Engaged with Electronics", def:"Student is actively using electronic devices for learning purposes.", example:"Typing on laptop, using AAC device" },
+  "AI":  { name:"Academic Interaction", def:"Student is verbally or non-verbally interacting about academic content.", example:"Answering a question, discussing a problem" },
+  "SI":  { name:"Social Interaction", def:"Student is interacting with peers or adults in a social (non-academic) context.", example:"Chatting, playing with a friend" },
+  "PL":  { name:"Passive Learning", def:"Student is attending to instruction without actively responding.", example:"Listening to teacher, watching a demonstration" },
+  "DN":  { name:"Does Not Apply / Off-Task", def:"Student is not engaged in any of the above categories.", example:"Staring away, out of seat, self-stimulating" },
+  "1:1": { name:"1 to 1", def:"Student is working directly with one adult or one peer.", example:"Teacher sitting beside student" },
+  "SG":  { name:"Small Group", def:"Student is in a group of 2-5 students.", example:"Reading group, math center" },
+  "LG":  { name:"Large Group", def:"Student is part of a whole-class or large group activity.", example:"Morning meeting, class lesson" },
+  "IND": { name:"Independent", def:"Student is working alone without direct support.", example:"Completing seatwork independently" },
+  "PEER":{ name:"Peer-mediated", def:"A peer is facilitating the activity.", example:"Peer tutoring, buddy reading" },
+  "TRANS":{ name:"Transition", def:"Student is moving between activities or locations.", example:"Walking to lunch, packing up" },
+  "ACAD":{ name:"Academic", def:"Task involves academic content such as reading, math, writing, or science.", example:"Math worksheet, reading passage" },
+  "FUNC":{ name:"Functional", def:"Task targets functional daily living or vocational skills.", example:"Cooking, folding laundry, job task" },
+  "SOC": { name:"Social", def:"Task focuses on social skills or peer interaction.", example:"Practicing greetings, turn-taking game" },
+  "PLAY":{ name:"Play", def:"Task is recreational or play-based.", example:"Free choice, recess, game" },
+  "MOT": { name:"Motor", def:"Task targets gross or fine motor skills.", example:"OT exercise, handwriting practice" },
+  "NONE":{ name:"No Task", def:"No specific task is assigned or occurring.", example:"Down time, unstructured period" },
+  "NEAR":{ name:"Near (0-3 ft)", def:"Teacher is within arm's reach of the student.", example:"Seated beside or standing directly next to student" },
+  "CLOSE":{ name:"Close (3-10 ft)", def:"Teacher is nearby but not immediately adjacent.", example:"Standing at front of small group table" },
+  "FAR": { name:"Far (10+ ft)", def:"Teacher is across the room or at a distance.", example:"Working with another student across the classroom" },
+  "OUT": { name:"Out of Room", def:"Teacher is not present in the classroom.", example:"Gone to hallway, office, or another room" },
+  "LOOK-S":{ name:"Looking at Student", def:"Teacher is making eye contact or visually attending to the target student.", example:"Teacher watching student work" },
+  "TALK-S":{ name:"Talking to Student", def:"Teacher is verbally communicating directly with the target student.", example:"Giving instruction or praise directly to student" },
+  "LOOK-A":{ name:"Looking Away", def:"Teacher is not looking at the target student.", example:"Facing the board or another student" },
+  "TALK-O":{ name:"Talking to Others", def:"Teacher is verbally engaging with other students or adults.", example:"Giving directions to the whole class" },
+  "LOOK-P":{ name:"Looking at Phone", def:"Teacher is visually attending to their phone.", example:"Teacher looking down at phone" },
+  "PHYS": { name:"Physical Proximity/Touch", def:"Teacher is making physical contact or guiding the student.", example:"Hand-over-hand, guiding to seat" },
+  "INST": { name:"Instruction", def:"Teacher is delivering new academic or skill content.", example:"Explaining a concept, demonstrating a skill" },
+  "QUES": { name:"Questioning", def:"Teacher is asking questions to prompt student thinking.", example:"What comes next? Can you show me?" },
+  "FEED": { name:"Feedback", def:"Teacher is providing evaluative or corrective comments.", example:"That's correct! Try again..." },
+  "PROMPT":{ name:"Prompting", def:"Teacher is using verbal, gestural, or physical prompts to guide behavior.", example:"Pointing to materials, saying 'your turn'" },
+  "MANGE":{ name:"Behavior Management", def:"Teacher is addressing challenging behavior.", example:"Redirecting, providing a warning, using calm-down strategy" },
+  "CONV": { name:"Conversation", def:"Teacher is having a social or non-instructional conversation.", example:"Chatting about weekend, commenting on student's shirt" },
+  "LOUD": { name:"Loud Noise", def:"An unexpected or disruptive noise occurs in or near the classroom.", example:"Fire drill, hallway noise, dropped object" },
+  "PEER-D":{ name:"Peer Distraction", def:"A peer is behaving in a way that disrupts the target student.", example:"Peer calling out, arguing nearby" },
+  "MOVE": { name:"Movement/Transition Nearby", def:"People moving through the space cause distraction.", example:"Students entering/exiting, aide walking by" },
+  "QUIET":{ name:"No Distraction", def:"No notable distractions are occurring.", example:"Calm, quiet classroom environment" },
+  "TAB-ON":{ name:"Tablet (On/Active)", def:"A tablet device is present and actively in use.", example:"Student using iPad for instruction" },
+  "TAB-OFF":{ name:"Tablet (Off/Available)", def:"A tablet is present but not currently active.", example:"iPad on desk but screen off" },
+  "COMP": { name:"Computer", def:"A desktop or laptop computer is present.", example:"Student at desktop workstation" },
+  "PHONE":{ name:"Phone", def:"A smartphone is present.", example:"Teacher's phone visible on desk" },
+  "TV":   { name:"Television/Display", def:"A TV or large display screen is present.", example:"Smart board, wall-mounted TV" },
+  "AAC":  { name:"AAC Device", def:"An augmentative and alternative communication device is present.", example:"Speech-generating device, PECS board" },
+  "NONE-E":{ name:"No Electronics", def:"No electronic devices are present or visible.", example:"All screens off or absent" }
+};
+var longPressTimer=null,longPressFired=false;
+var LONG_PRESS_MS=500;
+function startLongPress(btn,code){cancelLongPress();longPressFired=false;btn.classList.add('pressing');longPressTimer=setTimeout(function(){longPressFired=true;btn.classList.remove('pressing');showDefinition(code);},LONG_PRESS_MS);}
+function cancelLongPress(btn){clearTimeout(longPressTimer);longPressTimer=null;if(btn)btn.classList.remove('pressing');}
+var _modalTimer=null;
+function showDefinition(code){var def=DEFINITIONS[code];if(!def)return;document.getElementById('modalCode').textContent=code;document.getElementById('modalName').textContent=def.name;document.getElementById('modalDef').textContent=def.def;var ex=document.getElementById('modalExample');if(def.example){ex.textContent='e.g. '+def.example;ex.style.display='block';}else{ex.style.display='none';}document.getElementById('modalBackdrop').classList.add('show');if(_modalTimer)clearTimeout(_modalTimer);_modalTimer=setTimeout(dismissModal,4000);}
+function dismissModal(){longPressFired=false;document.getElementById('modalBackdrop').classList.remove('show');}
+function closeModal(e){if(e.target===document.getElementById('modalBackdrop'))dismissModal();}
+var AC=null;
+function getAC(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)();}catch(e){}}return AC;}
+function resumeAC(){try{var ac=getAC();if(ac&&ac.state==='suspended')ac.resume();}catch(e){}}
+function playTone(freq,duration,startDelay,gainPeak,type){
+  try{
+    var ac=getAC();
+    if(!ac)return;
+    var t0=ac.currentTime+(startDelay||0);
+    var osc=ac.createOscillator();
+    var gain=ac.createGain();
+    osc.type=type||'sine';
+    osc.frequency.setValueAtTime(freq,t0);
+    gain.gain.setValueAtTime(0,t0);
+    gain.gain.linearRampToValueAtTime(gainPeak||0.15,t0+0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001,t0+duration);
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(t0);
+    osc.stop(t0+duration+0.05);
+  }catch(e){}
+}
+function playIntervalWarning(){
+  // Two soft short blips - a gentle heads-up
+  playTone(880,0.12,0,0.08,'sine');
+  playTone(880,0.12,0.15,0.08,'sine');
+}
+function playIntervalStart(){
+  // Pleasant ascending chime - bell-like
+  playTone(523.25,0.35,0,0.14,'sine');
+  playTone(659.25,0.35,0.08,0.12,'sine');
+  playTone(783.99,0.5,0.16,0.12,'sine');
+}
+function pluckGuitar(){}
+function playTap(){}
+function playAdvance(){}
+function playRecord(){}
+function playMultiToggle(){}
+function playNext(){}
+function playStart(){}
+function playEnd(){}
+function startObsTimer(){}
+function calcPoints(){return 50;}
+var lastChordIdx=0;
+function stopTicking(){clearTimeout(tickInterval);tickInterval=null;}
+function startTicking(){}
+var SCREENS=[
+  {id:'student',title:'Student Behavior',multi:false,choices:[{code:'EAM'},{code:'EE'},{code:'AI'},{code:'SI'},{code:'PL'},{code:'DN'}]},
+  {id:'grouping',title:'Grouping',multi:false,choices:[{code:'1:1'},{code:'SG'},{code:'LG'},{code:'IND'},{code:'PEER'},{code:'TRANS'}]},
+  {id:'tasktype',title:'Task Type',multi:false,choices:[{code:'ACAD'},{code:'FUNC'},{code:'SOC'},{code:'PLAY'},{code:'MOT'},{code:'NONE'}]},
+  {id:'proximity',title:'Teacher Proximity',multi:false,choices:[{code:'NEAR'},{code:'CLOSE'},{code:'FAR'},{code:'OUT'}]},
+  {id:'attention',title:'Teacher Attention',multi:false,choices:[{code:'LOOK-S'},{code:'TALK-S'},{code:'LOOK-A'},{code:'TALK-O'},{code:'LOOK-P'},{code:'PHYS'}]},
+  {id:'interaction',title:'Teacher Interaction',multi:false,choices:[{code:'INST'},{code:'QUES'},{code:'FEED'},{code:'PROMPT'},{code:'MANGE'},{code:'CONV'},{code:'NONE'}]},
+  {id:'distractions',title:'Distractions',multi:false,choices:[{code:'LOUD'},{code:'PEER-D'},{code:'MOVE'},{code:'QUIET'}]},
+  {id:'electronics',title:'Electronics Present',multi:true,choices:[{code:'TAB-ON'},{code:'TAB-OFF'},{code:'COMP'},{code:'PHONE'},{code:'TV'},{code:'AAC'},{code:'NONE-E'}]},
+];
+var cur=0,sel={},nts={},obs=[],running=false,totalSec=0,intSec=30,intRem=30,ticker=null;
+var currentStudent='A',studentSwapSec=15,studentSwapRem=15;
+var sessionStarted=false;
+var recordedThisInterval={A:false,B:false};
+SCREENS.forEach(function(s){sel[s.id]=new Set();nts[s.id]='';});
+function toggleTimer(){running?pause():play();}
+function play(){resumeAC();running=true;startTicking();ticker=setInterval(function(){totalSec++;intRem--;studentSwapRem--;refreshTimerUI();if(intRem<=0){intRem=intSec;alertNow();}if(studentSwapRem===3){try{playIntervalWarning();}catch(e){}}if(studentSwapRem<=0){studentSwapRem=studentSwapSec;try{playIntervalStart();}catch(e){}swapStudent();}},1000);}
+function pause(){running=false;clearInterval(ticker);stopTicking();}
+function refreshTimerUI(){var m=(function(n){n=String(Math.floor(n));return n.length<2?'0'+n:n;}(totalSec/60));var s=(function(n){n=String(totalSec%60);return n.length<2?'0'+n:n;}());var d=document.getElementById('timerDisplay');if(d){d.textContent=m+':'+s;d.className='timer-display'+(running?' running':'');}var lockSub=document.getElementById('lockSubText');if(lockSub){lockSub.textContent='Waiting for next interval ('+studentSwapRem+'s)';}}
+function alertNow(){showToast('\u23f1 Record observation now!');var d=document.getElementById('timerDisplay');d.classList.add('urgent');setTimeout(function(){if(d)d.classList.remove('urgent');},2500);}
+function updateStudentBadge(){
+  var b=document.getElementById('studentBadge');
+  if(!b)return;
+  var locked=recordedThisInterval[currentStudent];
+  b.textContent='Student '+currentStudent+(locked?' \u2713':'');
+  b.className='student-badge student-'+currentStudent.toLowerCase()+(locked?' locked':'');
+  var isA=(currentStudent==='A');
+  document.documentElement.style.setProperty('--btn-color', isA?'#2196F3':'#FF9800');
+  document.documentElement.style.setProperty('--btn-border', isA?'#0d47a1':'#e65100');
+  document.documentElement.style.setProperty('--btn-selected', isA?'#0d47a1':'#e65100');
+}
+function markIncomplete(){
+  var snap={};
+  SCREENS.forEach(function(s){snap[s.id]=(function(set){var arr=[];set.forEach(function(v){arr.push(v);});return arr;}(sel[s.id]));});
+  var allNotes=(function(){var vals=[];for(var k in nts){if(nts[k])vals.push(nts[k]);}return vals.join('; ');}());
+  var now=new Date();
+  var time=now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'America/Los_Angeles'});
+  obs.push({selections:snap,notes:allNotes,time:time,elapsed:totalSec,student:currentStudent,incomplete:true});
+  document.getElementById('obsCount').textContent='OBS: '+obs.length;
+}
+function swapStudent(){
+  if(!recordedThisInterval[currentStudent]){
+    markIncomplete();
+  }
+  currentStudent=(currentStudent==='A')?'B':'A';
+  recordedThisInterval.A=false;
+  recordedThisInterval.B=false;
+  SCREENS.forEach(function(s){sel[s.id]=new Set();nts[s.id]='';});
+  updateStudentBadge();
+  showToast('Switched to Student '+currentStudent);
+  cur=0;
+  renderDots();
+  renderMain();
+}
+function manualSwapStudent(){
+  swapStudent();
+  studentSwapRem=studentSwapSec;
+}
+
+function showEndModal(){
+  var hasObs = obs.length > 0;
+  var exportBtn = document.getElementById('endBtnExport');
+  var msg = document.getElementById('endModalMsg');
+  if(hasObs){
+    msg.textContent = obs.length + ' observation' + (obs.length===1?'':'s') + ' recorded. Save before clearing?';
+    exportBtn.style.display = 'block';
+    exportBtn.textContent = '\u2193 Save CSV (' + obs.length + ' obs)';
+    exportBtn.classList.remove('downloaded');
+  } else {
+    msg.textContent = 'No observations recorded yet.';
+    exportBtn.style.display = 'none';
+  }
+  document.getElementById('endModalBackdrop').classList.add('show');
+}
+function hideEndModal(){document.getElementById('endModalBackdrop').classList.remove('show');}
+function confirmEndSession(){hideEndModal();pause();totalSec=0;intRem=intSec;studentSwapRem=studentSwapSec;currentStudent='A';recordedThisInterval={A:false,B:false};updateStudentBadge();obs=[];SCREENS.forEach(function(s){sel[s.id]=new Set();nts[s.id]='';});document.getElementById('obsCount').textContent='OBS: 0';cur=0;sessionStarted=false;document.getElementById('sessionHeaderRow').style.display='none';document.getElementById('screenDots').style.display='none';renderDots();renderMain();showToast('Session ended');}
+
+function renderDots(){document.getElementById('screenDots').innerHTML=(function(){var out=[];for(var i=0;i<SCREENS.length+1;i++){var filled=i<SCREENS.length&&sel[SCREENS[i].id].size>0;var active=i===cur;out.push('<div class="dot'+(active?' active':filled?' filled':'')+'" onclick="goTo('+i+')"></div>');}return out;}()).join('');}
+function goTo(idx){cur=idx;try{playAdvance(idx);}catch(e){}renderDots();renderMain();}
+
+
+
+window.onerror = function(msg, src, line, col, err) {
+  var d = document.createElement('div');
+  d.style.cssText = 'position:fixed;bottom:80px;left:10px;right:10px;background:#c00;color:#fff;padding:10px;border-radius:8px;font-size:12px;z-index:9999;word-break:break-all;';
+  d.textContent = (err ? err.message : msg) + ' (line ' + line + ')';
+  document.body.appendChild(d);
+  setTimeout(function(){d.remove()}, 8000);
+  return false;
+};
+
+startObsTimer();renderDots();renderMain();
+function advance(){if(cur<SCREENS.length-1)goTo(cur+1);else record();}
+function updateLandingClock(){
+  var el=document.getElementById('landingClock');
+  if(!el)return;
+  var now=new Date();
+  var h=now.getHours(),m=now.getMinutes(),s=now.getSeconds();
+  var pad=function(n){n=String(n);return n.length<2?'0'+n:n;};
+  var ampm=h>=12?'PM':'AM';
+  var h12=h%12; if(h12===0)h12=12;
+  el.textContent=pad(h12)+':'+pad(m)+':'+pad(s)+' '+ampm;
+}
+setInterval(updateLandingClock,1000);
+var autoStartCountdownInterval=null,autoStartTarget=null;
+function scheduleAutoStart(){
+  if(autoStartTarget){cancelAutoStart();return;}
+  var now=new Date();
+  var s=now.getSeconds();
+  var msIntoSec=now.getMilliseconds();
+  var secsUntilNext=15-(s%15);
+  if(secsUntilNext===15&&msIntoSec<50)secsUntilNext=0;
+  if(secsUntilNext===0)secsUntilNext=15;
+  var target=new Date(now.getTime()+secsUntilNext*1000-msIntoSec);
+  target.setMilliseconds(0);
+  autoStartTarget=target;
+  var startBtn=document.getElementById('startNowBtn');
+  var topBtn=document.getElementById('startAtTopBtn');
+  if(startBtn)startBtn.style.display='none';
+  if(topBtn)topBtn.textContent='Cancel';
+  updateAutoStartStatus();
+  autoStartCountdownInterval=setInterval(updateAutoStartStatus,200);
+}
+function updateAutoStartStatus(){
+  var statusEl=document.getElementById('autoStartStatus');
+  if(!statusEl||!autoStartTarget)return;
+  var remain=autoStartTarget.getTime()-Date.now();
+  if(remain<=0){
+    cancelAutoStart();
+    startSession();
+    return;
+  }
+  var secs=Math.ceil(remain/1000);
+  statusEl.textContent='Starting in '+secs+'s\u2026';
+}
+function cancelAutoStart(){
+  if(autoStartCountdownInterval){clearInterval(autoStartCountdownInterval);autoStartCountdownInterval=null;}
+  autoStartTarget=null;
+  var startBtn=document.getElementById('startNowBtn');
+  var topBtn=document.getElementById('startAtTopBtn');
+  var statusEl=document.getElementById('autoStartStatus');
+  if(startBtn)startBtn.style.display='';
+  if(topBtn)topBtn.textContent='Start at Top of Interval';
+  if(statusEl)statusEl.textContent='';
+}
+function startSession(){
+  cancelAutoStart();
+  sessionStarted=true;
+  document.getElementById('sessionHeaderRow').style.display='flex';
+  document.getElementById('screenDots').style.display='flex';
+  try{playIntervalStart();}catch(e){}
+  play();
+  renderMain();
+}
+function renderMain(){var area=document.getElementById('mainArea');area.innerHTML='';
+if(!sessionStarted){
+  area.innerHTML='<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:80px 24px;text-align:center;">'+
+    '<div id="landingClock" style="font-size:38px;font-weight:800;color:#333;margin-bottom:28px;font-variant-numeric:tabular-nums;letter-spacing:1px;"></div>'+
+    '<button id="startNowBtn" onclick="startSession()" style="background:#2e7d32;color:#fff;border:none;border-radius:20px;padding:28px 56px;font-size:26px;font-weight:900;box-shadow:0 6px 20px rgba(46,125,50,0.4);">START</button>'+
+    '<div style="margin-top:16px;color:#888;font-size:14px;">Tap to begin the first interval</div>'+
+    '<button id="startAtTopBtn" onclick="scheduleAutoStart()" style="margin-top:20px;background:#fff;color:#2196F3;border:2.5px solid #2196F3;border-radius:16px;padding:12px 28px;font-size:15px;font-weight:800;">Start at Top of Interval</button>'+
+    '<div id="autoStartStatus" style="margin-top:10px;color:#2196F3;font-size:13px;font-weight:700;"></div>'+
+    '</div>';
+  updateLandingClock();
+  return;
+}
+if(cur===SCREENS.length){renderDataScreen(area);return;}
+if(recordedThisInterval[currentStudent]){
+  var lockWrap=document.createElement('div');
+  lockWrap.style.cssText='display:flex;flex-direction:column;align-items:center;justify-content:center;padding:60px 24px;text-align:center;';
+  var lockIcon=document.createElement('div');
+  lockIcon.style.cssText='font-size:48px;margin-bottom:16px;';
+  lockIcon.textContent='\u2713';
+  var lockTitle=document.createElement('div');
+  lockTitle.style.cssText='font-size:18px;font-weight:800;color:#2e7d32;margin-bottom:8px;';
+  lockTitle.textContent='Student '+currentStudent+' recorded';
+  var lockSub=document.createElement('div');
+  lockSub.style.cssText='font-size:14px;color:#777;';
+  lockSub.textContent='Waiting for next interval ('+studentSwapRem+'s)';
+  lockSub.id='lockSubText';
+  lockWrap.appendChild(lockIcon);
+  lockWrap.appendChild(lockTitle);
+  lockWrap.appendChild(lockSub);
+  area.appendChild(lockWrap);
+  return;
+}var screen=SCREENS[cur];var s=sel[screen.id];var hdr=document.createElement('div');hdr.className='category-header';var fonts=[
+  ['Times New Roman, serif','1.1em'],
+  ['Georgia, serif','1em'],
+  ['Courier New, monospace','0.88em'],
+  ['Arial, sans-serif','1em'],
+  ['Palatino, serif','1.05em'],
+  ['Impact, sans-serif','0.82em'],
+];
+var sep='<span style="margin:0 22px;opacity:0.35;vertical-align:middle;">&#183;</span>';
+var repeated=fonts.map(function(fs){var font=fs[0],size=fs[1];return '<span style="font-family:'+font+';font-size:'+size+';font-style:italic;vertical-align:middle;line-height:1;">'+screen.title+'</span>';}).join(sep);
+var inner='<span class="marquee-inner" style="display:inline-flex;align-items:center;">'+repeated+'</span>';hdr.innerHTML='<div class="marquee-track">'+inner+inner+'</div>';area.appendChild(hdr);var wrap=document.createElement('div');wrap.className='choices-wrap slide-in';var grid=document.createElement('div');grid.className='choices-grid';screen.choices.forEach(function(c,i){var isLast=i===screen.choices.length-1;var isWide=screen.choices.length%2===1&&isLast;var btn=document.createElement('div');btn.className='choice-btn'+(s.has(c.code)?' selected':'')+(isWide?' wide':'');btn.innerHTML='<span class="choice-code">'+c.code+'</span>';btn.addEventListener('touchstart',function(e){e.preventDefault();startLongPress(btn,c.code);},{passive:false});btn.addEventListener('touchend',function(e){e.preventDefault();if(longPressFired){dismissModal();return;}if(longPressTimer){cancelLongPress(btn);handleChoice(screen,c.code);}},{passive:false});btn.addEventListener('touchcancel',function(){cancelLongPress(btn)});btn.addEventListener('touchmove',function(e){e.preventDefault();cancelLongPress(btn);},{passive:false});btn.addEventListener('click',function(){if(!longPressFired)handleChoice(screen,c.code);});grid.appendChild(btn);});wrap.appendChild(grid);area.appendChild(wrap);if(screen.multi){var hint=document.createElement('div');hint.className='multi-hint';hint.textContent='Select all that apply';area.appendChild(hint);var bb=document.createElement('div');bb.className='bottom-bar';var nb=document.createElement('button');nb.className='btn-next'+(cur===SCREENS.length-1?' record':'');nb.textContent=cur===SCREENS.length-1?'\u2713 Record Observation':'Next \u2192';nb.addEventListener('click',function(){resumeAC();if(cur===SCREENS.length-1)record();else{try{playNext(cur);}catch(e){}advance();}});bb.appendChild(nb);area.appendChild(bb);}}
+function handleChoice(screen,code){try{resumeAC();}catch(e){}var idx=SCREENS.indexOf(screen);var s=sel[screen.id];if(screen.multi){var wasOn=s.has(code);wasOn?s.delete(code):s.add(code);try{playMultiToggle(idx,!wasOn);}catch(e){}document.querySelectorAll('.choice-btn').forEach(function(btn){var c=btn.querySelector('.choice-code').textContent;btn.classList.toggle('selected',s.has(c));});renderDots();}else{try{playTap(idx);}catch(e){}s.clear();s.add(code);renderDots();setTimeout(function(){try{playAdvance(idx);}catch(e){}advance();},90);}}
+function record(){if(recordedThisInterval[currentStudent]){showToast('Already recorded for Student '+currentStudent+' this interval');return;}resumeAC();try{playRecord();}catch(e){}var now=new Date();var sec=now.getSeconds(),rem=15-(sec%15);var snapped=new Date(now.getTime()+rem*1000);var time=snapped.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'America/Los_Angeles'});var snap={};SCREENS.forEach(function(s){snap[s.id]=(function(set){var arr=[];set.forEach(function(v){arr.push(v);});return arr;}(sel[s.id]));});var allNotes=(function(){var vals=[];for(var k in nts){if(nts[k])vals.push(nts[k]);}return vals.join('; ');}());obs.push({selections:snap,notes:allNotes,time:time,elapsed:totalSec,student:currentStudent});recordedThisInterval[currentStudent]=true;document.getElementById('obsCount').textContent='OBS: '+obs.length;SCREENS.forEach(function(s){sel[s.id]=new Set();nts[s.id]='';});showToast('\u2713 Observation #'+obs.length+' saved!');updateStudentBadge();setTimeout(function(){cur=0;renderDots();renderMain();},300);}
+function renderDataScreen(area){var wrap=document.createElement('div');wrap.className='data-screen slide-in';var top=document.createElement('div');top.className='data-top';top.innerHTML='<span class="data-title">Recorded Data</span>';if(obs.length>0){var eb=document.createElement('button');eb.className='btn-export';eb.textContent='\u2193 CSV';eb.onclick=exportCSV;top.appendChild(eb);}wrap.appendChild(top);if(!obs.length){wrap.insertAdjacentHTML('beforeend','<div class="empty-state">No observations yet.<br>Complete all 8 screens<br>to record one.</div>');}else{obs.forEach(function(o,i){var card=document.createElement('div');card.className='obs-card';var rows=SCREENS.map(function(s){var v=o.selections[s.id];if(!v||!v.length)return'';return'<div class="obs-row"><span class="obs-row-cat">'+s.id+'</span><span class="obs-row-val">'+v.join(', ')+'</span></div>';}).join('');card.innerHTML='<div class="obs-card-top"><span>OBS #'+(i+1)+' &middot; Student '+o.student+(o.incomplete?' &middot; <span style="color:#e74c3c;">INCOMPLETE</span>':'')+'</span><span>'+o.time+'</span></div><div class="obs-rows">'+rows+'</div>'+(o.notes?'<div class="obs-note-text">\ud83d\udcdd '+o.notes+'</div>':'');wrap.appendChild(card);});}var nb=document.createElement('button');nb.className='btn-new';nb.textContent='+ New Observation';nb.onclick=function(){goTo(0);};wrap.appendChild(nb);area.appendChild(wrap);}
+function exportCSV(){
+  // Build a text overlay showing all data on screen
+  var existing=document.getElementById('__dataOverlay');
+  if(existing){document.body.removeChild(existing);return;}
+  var overlay=document.createElement('div');
+  overlay.id='__dataOverlay';
+  overlay.style.cssText='position:fixed;inset:0;background:#fff;z-index:9999;overflow:auto;padding:16px;font-family:monospace;font-size:12px;';
+  var btnRow=document.createElement('div');
+  btnRow.style.cssText='display:flex;gap:8px;margin-bottom:12px;';
+  var closeBtn=document.createElement('button');
+  closeBtn.textContent='X Close';
+  closeBtn.style.cssText='flex:1;padding:8px 16px;background:#c00;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:700;';
+  closeBtn.onclick=function(){document.body.removeChild(overlay);};
+  var copyBtn=document.createElement('button');
+  copyBtn.textContent='Copy Text';
+  copyBtn.style.cssText='flex:1;padding:8px 16px;background:#2e7d32;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:700;';
+  copyBtn.onclick=function(){
+    var text='';
+    obs.forEach(function(o,i){
+      text+='OBS #'+(i+1)+' — Student '+o.student+(o.incomplete?' — INCOMPLETE':'')+' — '+o.time+' ('+o.elapsed+'s)\n';
+      SCREENS.forEach(function(s){
+        var vals=o.selections[s.id];
+        if(vals&&vals.length){text+=s.title+': '+vals.join(', ')+'\n';}
+      });
+      if(o.notes){text+='Notes: '+o.notes+'\n';}
+      text+='\n';
+    });
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){
+        copyBtn.textContent='Copied!';
+        setTimeout(function(){copyBtn.textContent='Copy Text';},2000);
+      }).catch(function(){fallbackCopy(text);});
+    } else {
+      fallbackCopy(text);
+    }
+    function fallbackCopy(t){
+      var ta=document.createElement('textarea');
+      ta.value=t;
+      ta.style.cssText='position:fixed;left:-9999px;top:0;';
+      document.body.appendChild(ta);
+      ta.focus();ta.select();
+      try{document.execCommand('copy');copyBtn.textContent='Copied!';}catch(e){copyBtn.textContent='Failed';}
+      setTimeout(function(){copyBtn.textContent='Copy Text';},2000);
+      document.body.removeChild(ta);
+    }
+  };
+  btnRow.appendChild(closeBtn);
+  btnRow.appendChild(copyBtn);
+  overlay.appendChild(btnRow);
+  var title=document.createElement('div');
+  title.style.cssText='font-size:15px;font-weight:700;margin-bottom:12px;color:#2e7d32;';
+  title.textContent='Session Data — '+new Date().toLocaleDateString();
+  overlay.appendChild(title);
+  if(!obs.length){
+    var empty=document.createElement('div');
+    empty.textContent='No observations recorded.';
+    overlay.appendChild(empty);
+  } else {
+    obs.forEach(function(o,i){
+      var card=document.createElement('div');
+      card.style.cssText='background:#f5f5f5;border-radius:8px;padding:10px;margin-bottom:10px;';
+      var head=document.createElement('div');
+      head.style.cssText='font-weight:700;margin-bottom:6px;font-size:13px;';
+      head.textContent='OBS #'+(i+1)+' — Student '+o.student+(o.incomplete?' — INCOMPLETE':'')+' — '+o.time+' ('+o.elapsed+'s)';
+      card.appendChild(head);
+      SCREENS.forEach(function(s){
+        var vals=o.selections[s.id];
+        if(vals&&vals.length){
+          var row=document.createElement('div');
+          row.style.cssText='margin-bottom:3px;';
+          row.textContent=s.title+': '+vals.join(', ');
+          card.appendChild(row);
+        }
+      });
+      if(o.notes){
+        var note=document.createElement('div');
+        note.style.cssText='margin-top:4px;color:#555;font-style:italic;';
+        note.textContent='Notes: '+o.notes;
+        card.appendChild(note);
+      }
+      overlay.appendChild(card);
+    });
+  }
+  var hint=document.createElement('div');
+  hint.style.cssText='margin-top:12px;color:#888;font-size:11px;text-align:center;';
+  hint.textContent='Take a screenshot to save this data';
+  overlay.appendChild(hint);
+  document.body.appendChild(overlay);
+  var btn=document.getElementById('endBtnExport');
+  if(btn){btn.textContent='\u2713 Shown!';}
+}
+function showToast(msg){var t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},2200);}
+startObsTimer();
+renderDots();
+renderMain();
+updateStudentBadge();
+
+
+</script>
+</body>
+</html>
